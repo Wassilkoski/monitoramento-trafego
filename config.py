@@ -38,7 +38,7 @@ DETECTOR_BACKEND = "yolo"
 YOLO_MODEL = "yolo26n.pt"
 YOLO_TRACKER = str(PROJECT_DIR / "traffic_bytetrack.yaml")
 YOLO_CONFIDENCE = 0.08
-YOLO_IMAGE_SIZE = 512
+YOLO_IMAGE_SIZE = 640
 YOLO_CPU_THREADS = 1
 # The inference worker is asynchronous and drops stale inputs, so this higher
 # sampling target improves vehicle recall without queuing the display frames.

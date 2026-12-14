@@ -734,6 +734,60 @@ def update_person_motion(person_objects, motion_by_id, timestamp):
         }
 
 
+def box_iou_xywh(first, second):
+    """Intersection over union for two (x, y, width, height) boxes."""
+    x1, y1, width1, height1 = first
+    x2, y2, width2, height2 = second
+    overlap_width = max(0, min(x1 + width1, x2 + width2) - max(x1, x2))
+    overlap_height = max(0, min(y1 + height1, y2 + height2) - max(y1, y2))
+    intersection = overlap_width * overlap_height
+    union = width1 * height1 + width2 * height2 - intersection
+    return intersection / max(1, union)
+
+
+def assign_fallback_vehicle_ids(detections, tracker):
+    """Keep vehicle detections usable when ByteTrack returns no ID yet."""
+    tracked_boxes = [
+        detection["bbox"] for detection in detections
+        if detection.get("track_id") is not None and
+        detection.get("label") != "PESSOA"
+    ]
+    untracked = []
+    untracked_boxes = []
+    for index, detection in enumerate(detections):
+        if (detection.get("track_id") is not None or
+                detection.get("label") == "PESSOA"):
+            continue
+        box = detection["bbox"]
+        duplicate = any(
+            box_iou_xywh(box, existing) >= 0.80
+            for existing in tracked_boxes + untracked_boxes
+        )
+        if not duplicate:
+            untracked.append((index, detection))
+            untracked_boxes.append(box)
+
+    active = tracker.update([
+        {"centroid": detection["centroid"], "bbox": detection["bbox"]}
+        for _, detection in untracked
+    ])
+    available = {
+        object_id for object_id, obj in active.items()
+        if obj["disappeared"] == 0
+    }
+    # CentroidTracker's current objects carry the exact bbox/centroid assigned
+    # in update(), which gives us a one-to-one detection-to-ID mapping here.
+    for detection_index, detection in untracked:
+        match = next((
+            object_id for object_id in available
+            if active[object_id]["bbox"] == detection["bbox"] and
+            active[object_id]["centroid"] == detection["centroid"]
+        ), None)
+        if match is not None:
+            detection["track_id"] = 100_000_000 + match
+            available.remove(match)
+
+
 def privacy_vehicle_candidates(objects, motion_by_id, timestamp, frame_shape,
                                people=None, people_motion_by_id=None):
     """Return current vehicle boxes and person boxes for privacy masking."""
@@ -920,6 +974,10 @@ def main():
                 lane_reference_region=config.LANE_REFERENCE_REGION,
                 cpu_threads=config.YOLO_CPU_THREADS,
             )
+            fallback_vehicle_tracker = CentroidTracker(
+                config.TRACKER_MAX_DISTANCE,
+                max(config.TRACKER_MAX_DISAPPEARED, 30),
+            )
             tracker = None  # Os IDs são mantidos pelo ByteTrack.
         else:
             detector = VehicleDetector(
@@ -932,6 +990,7 @@ def main():
                 roi_reference_size=config.ROAD_ROI_REFERENCE_SIZE,
             )
             tracker = CentroidTracker(config.TRACKER_MAX_DISTANCE, config.TRACKER_MAX_DISAPPEARED)
+            fallback_vehicle_tracker = None
 
         passage_tracker = LanePassageTracker(
             max_gate_travel_seconds=config.MAX_GATE_TRAVEL_SECONDS,
@@ -1106,6 +1165,10 @@ def main():
                 continue
             if inference_result is not None and inference_result[0] != last_detection_sequence:
                 last_detection_sequence, detections, detection_timestamp = inference_result
+                if fallback_vehicle_tracker is not None:
+                    assign_fallback_vehicle_ids(
+                        detections, fallback_vehicle_tracker
+                    )
                 if tracker is not None:
                     objects = tracker.update(detections)
                     person_objects = {}
@@ -1171,11 +1234,15 @@ def main():
                             sample for sample in gate_samples
                             if detection_timestamp - sample[0] <= config.LANE_GATE_REPLAY_SECONDS
                         ]
-                        motion_by_id[object_id] = {
+                        confirmed_motion, _ = trajectory_motion(
+                            samples, detection_timestamp
+                        )
+                        motion = {
                             "bbox": bbox_now, "center": center,
                             "timestamp": detection_timestamp,
                             "velocity": np.zeros(4, dtype=np.float32),
-                            "state": state, "samples": samples,
+                            "state": "CHECKING" if confirmed_motion else state,
+                            "samples": samples,
                             "gate_samples": gate_samples,
                             "label": obj.get("label", "VEICULO"),
                             "last_motion_evidence": (
@@ -1183,10 +1250,15 @@ def main():
                                 if previous else detection_timestamp
                             ),
                         }
-                        for lane_gates in last_points.values():
-                            for gate_points in lane_gates.values():
-                                gate_points.pop(object_id, None)
-                        continue
+                        motion_by_id[object_id] = motion
+                        if not confirmed_motion:
+                            for lane_gates in last_points.values():
+                                for gate_points in lane_gates.values():
+                                    gate_points.pop(object_id, None)
+                            continue
+                        # A coherent trajectory can still promote a moving car
+                        # while it overlaps a parked or neighboring vehicle.
+                        previous = motion
 
                     reset_motion = (
                         previous is None or

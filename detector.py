@@ -187,6 +187,9 @@ class YOLOVehicleDetector:
             tracker=self.tracker,
             classes=self.classes,
             conf=self.confidence,
+            # Preserve distinct boxes for close, partially overlapping cars.
+            iou=0.82,
+            max_det=100,
             imgsz=self.image_size,
             verbose=False,
         )[0]

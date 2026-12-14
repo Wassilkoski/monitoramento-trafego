@@ -108,7 +108,7 @@ LANE_REFERENCE_REGION = (0, 29, 1800, 1012)  # x, y, largura, altura
 LANE_AMBIGUITY_MARGIN_PIXELS = 2.0
 LANE_MIN_INTERIOR_MARGIN_PIXELS = 0.0
 LANE_CLASSIFICATION_POINT_FRACTION = 0.90
-LANE_CLASSIFICATION_MIN_VOTES = 3
+LANE_CLASSIFICATION_MIN_VOTES = 2
 LANE_CLASSIFICATION_WINDOW = 5
 LANE_GATE_REPLAY_SECONDS = 10.0
 MIN_MEASURABLE_SPEED_KMH = 5.0
@@ -150,8 +150,8 @@ LANE_SPEED_LINE_OVERRIDES = {
     "ESQUERDA": {
         # Os dois portÃµes atravessam toda a faixa superior, usando os limites
         # que foram delimitados na imagem enviada (referÃªncia 1920 x 1080).
-        "A": ((1080, 440), (1172, 572)),
-        "B": ((470, 515), (650, 740)),
+        "A": ((1070, 426), (1154, 546)),
+        "B": ((474, 520), (599, 677)),
     },
     "DIREITA": {
         # Both gate orders are accepted; pairings use lane, track ID, and time.

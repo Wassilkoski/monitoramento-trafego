@@ -609,10 +609,13 @@ def trajectory_motion(samples, timestamp):
     """Confirma movimento com deslocamento contínuo, não com jitter da caixa."""
     window = float(getattr(config, "MOTION_HISTORY_SECONDS", 1.4))
     recent = [sample for sample in samples if timestamp - sample[0] <= window]
-    if len(recent) < 3:
+    if len(recent) < 2:
         return False, 0.0
     duration = recent[-1][0] - recent[0][0]
-    if duration < float(getattr(config, "MOTION_MIN_WINDOW_SECONDS", 0.65)):
+    minimum_window = float(getattr(config, "MOTION_MIN_WINDOW_SECONDS", 0.65))
+    if len(recent) == 2:
+        minimum_window = min(minimum_window, 0.20)
+    if duration < minimum_window:
         return False, 0.0
 
     times = np.asarray([sample[0] - recent[0][0] for sample in recent], dtype=np.float32)
@@ -654,6 +657,10 @@ def trajectory_motion(samples, timestamp):
         path_efficiency >= float(getattr(config, "MOTION_MIN_PATH_EFFICIENCY", 0.58)) and
         fit_error <= float(getattr(config, "MOTION_MAX_FIT_ERROR_PIXELS", 18.0))
     )
+    # If inference skips frames, two strong, directionally consistent samples
+    # can still confirm a fast vehicle before it clears both speed gates.
+    if len(recent) == 2:
+        moving = moving and displacement >= 22.0 and speed >= 20.0
     return moving, speed
 
 

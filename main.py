@@ -1332,6 +1332,43 @@ def main():
                 people=person_objects,
                 people_motion_by_id=person_motion_by_id,
             )
+            if config.DETECTOR_BACKEND.lower() == "yolo":
+                tracked_privacy_boxes = [
+                    item["bbox"] for item in privacy_vehicles
+                    if item.get("kind") != "person"
+                ]
+                for detection_index, detection in enumerate(detections):
+                    if detection.get("track_id") is not None:
+                        continue
+                    temporary_id = 1_000_000 + last_detection_sequence * 100 + detection_index
+                    if detection.get("label") == "PESSOA":
+                        # A person without a ByteTrack ID still needs the
+                        # head mask, especially when their face is turned away.
+                        privacy_vehicles.append({
+                            "track_id": temporary_id,
+                            "bbox": detection["bbox"],
+                            "kind": "person",
+                        })
+                        continue
+                    x, y, box_width, box_height = detection["bbox"]
+                    area = max(1, box_width * box_height)
+                    duplicate = False
+                    for tx, ty, tw, th in tracked_privacy_boxes:
+                        overlap_width = max(0, min(x + box_width, tx + tw) - max(x, tx))
+                        overlap_height = max(0, min(y + box_height, ty + th) - max(y, ty))
+                        if overlap_width * overlap_height / area >= 0.60:
+                            duplicate = True
+                            break
+                    if duplicate:
+                        continue
+                    # Temporary IDs let the privacy worker mask detections
+                    # before ByteTrack has assigned a persistent vehicle ID.
+                    privacy_vehicles.append({
+                        "track_id": temporary_id,
+                        "bbox": detection["bbox"],
+                        "kind": "vehicle",
+                    })
+                    tracked_privacy_boxes.append(detection["bbox"])
             privacy_regions = None
             if privacy_worker is not None:
                 privacy_key = (timestamp, last_detection_sequence)

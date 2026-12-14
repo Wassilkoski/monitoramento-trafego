@@ -66,10 +66,36 @@ class PrivacyRedactor:
         """Refresh face and plate masks at separate, paced intervals."""
         now = time.perf_counter()
         if now - self._last_face_scan_at >= self.face_scan_interval_seconds:
-            self._face_cache = self._detect_faces(frame)
-            self._last_face_scan_at = now
-            for region in self._face_cache:
+            detected_faces = self._detect_faces(frame)
+            # Keep a briefly missed face mask through one detector gap. The
+            # moving head masks below follow person boxes on every frame.
+            retained_faces = [
+                face for face in self._face_cache
+                if now - face.get("observed_at", 0.0) <= 0.45
+            ]
+            for region in detected_faces:
+                x, y, width, height = region["bbox"]
                 region["observed_at"] = now
+                region_center = (x + width / 2, y + height / 2)
+                match_index = None
+                best_distance = float("inf")
+                for index, old in enumerate(retained_faces):
+                    ox, oy, ow, oh = old["bbox"]
+                    old_center = (ox + ow / 2, oy + oh / 2)
+                    radius = max(32.0, 1.5 * max(width, height, ow, oh))
+                    distance = float(np.hypot(
+                        region_center[0] - old_center[0],
+                        region_center[1] - old_center[1],
+                    ))
+                    if distance <= radius and distance < best_distance:
+                        match_index = index
+                        best_distance = distance
+                if match_index is None:
+                    retained_faces.append(region)
+                else:
+                    retained_faces[match_index] = region
+            self._face_cache = retained_faces
+            self._last_face_scan_at = now
         regions = [dict(region) for region in self._face_cache]
         vehicle_boxes = [item for item in vehicles if item.get("kind") != "person"]
         candidates = self._vehicle_crops(frame, vehicle_boxes)
@@ -95,7 +121,7 @@ class PrivacyRedactor:
                 conf=self.plate_confidence,
                 device="cpu",
                 verbose=False,
-                max_det=4,
+                max_det=8,
             )
             for candidate, result in zip(selected, results):
                 boxes = result.boxes
@@ -104,29 +130,48 @@ class PrivacyRedactor:
                 coordinates = boxes.xyxy.cpu().numpy()
                 confidences = boxes.conf.cpu().numpy()
                 crop_height, crop_width = candidate["crop"].shape[:2]
-                best_index = int(np.argmax(confidences))
-                x1, y1, x2, y2 = coordinates[best_index]
-                plate_width, plate_height = x2 - x1, y2 - y1
-                aspect = plate_width / max(1.0, plate_height)
-                if (plate_width < 4 or plate_height < 2 or
-                        not 1.7 <= aspect <= 8.0 or
-                        y1 / max(1, crop_height) < 0.50):
-                    continue
                 track_id = candidate["track_id"]
-                self._plate_cache[track_id] = {
-                    "kind": "plate",
-                    "track_id": track_id,
-                    "relative_bbox": (
-                        max(0.0, x1 / crop_width),
-                        max(0.0, y1 / crop_height),
-                        min(1.0, x2 / crop_width),
-                        min(1.0, y2 / crop_height),
-                    ),
-                }
+                plate_regions = []
+                for index in np.argsort(confidences)[::-1]:
+                    x1, y1, x2, y2 = coordinates[index]
+                    plate_width, plate_height = x2 - x1, y2 - y1
+                    aspect = plate_width / max(1.0, plate_height)
+                    if (plate_width < 4 or plate_height < 2 or
+                            not 1.5 <= aspect <= 8.5 or
+                            y1 / max(1, crop_height) < 0.55):
+                        continue
+                    relative_width = float(plate_width / crop_width)
+                    relative_height = float(plate_height / crop_height)
+                    center_x = float((x1 + x2) / (2 * crop_width))
+                    center_y = float((y1 + y2) / (2 * crop_height))
+                    # Some plate boxes are loose; cap their size relative to
+                    # the whole vehicle so pixelation stays on the plate area.
+                    relative_width = min(relative_width, 0.24)
+                    relative_height = min(relative_height, 0.12)
+                    plate_regions.append({
+                        "kind": "plate",
+                        "track_id": track_id,
+                        "relative_bbox": (
+                            max(0.0, center_x - relative_width / 2),
+                            max(0.0, center_y - relative_height / 2),
+                            min(1.0, center_x + relative_width / 2),
+                            min(1.0, center_y + relative_height / 2),
+                        ),
+                    })
+                    # A vehicle has one or two visible plates; extra model
+                    # boxes often land on grille details.
+                    if len(plate_regions) >= 2:
+                        break
+                if plate_regions:
+                    self._plate_cache[track_id] = plate_regions
 
         # Reuse vehicle-relative plate boxes between scans, so a lower plate
         # inference rate does not produce a flickering privacy mask.
-        regions.extend(self._plate_cache.values())
+        regions.extend(
+            region
+            for plate_regions in self._plate_cache.values()
+            for region in plate_regions
+        )
         return regions
 
     def _detect_faces(self, frame):
@@ -267,21 +312,39 @@ class PrivacyWorker:
 def apply_privacy_masks(frame, regions, vehicles):
     """Pixeliza somente as regiões de face/placa detectadas."""
     regions = list(regions or ())
-    regions.extend(
-        {
-            "kind": "head",
-            "track_id": person["track_id"],
-            "relative_bbox": (0.12, 0.0, 0.88, 0.34),
-        }
-        for person in vehicles
-        if person.get("kind") == "person" and person.get("track_id") is not None
-    )
-    if not regions:
-        return
     vehicles_by_id = {
         vehicle["track_id"]: vehicle["bbox"]
         for vehicle in vehicles if vehicle.get("track_id") is not None
     }
+    regions.extend(
+        {
+            "kind": "head",
+            "track_id": person["track_id"],
+            "relative_bbox": (0.08, 0.0, 0.92, 0.32),
+        }
+        for person in vehicles
+        if person.get("kind") == "person" and person.get("track_id") is not None
+    )
+    detected_plate_ids = {
+        region.get("track_id") for region in regions
+        if region.get("kind") == "plate"
+    }
+    # Cover the likely lower-center plate position immediately while the
+    # plate model is scanning a newly seen vehicle or recovering its track ID.
+    regions.extend(
+        {
+            "kind": "plate_fallback",
+            "track_id": track_id,
+            "relative_bbox": (0.20, 0.76, 0.50, 0.92),
+        }
+        for track_id, bbox in vehicles_by_id.items()
+        if track_id not in detected_plate_ids and any(
+            item.get("track_id") == track_id and item.get("kind") != "person"
+            for item in vehicles
+        )
+    )
+    if not regions:
+        return
     frame_height, frame_width = frame.shape[:2]
     for region in regions:
         kind = region.get("kind")
@@ -291,11 +354,11 @@ def apply_privacy_masks(frame, regions, vehicles):
                     time.perf_counter() - observed_at > 0.85):
                 continue
             x, y, width, height = region["bbox"]
-            pad_x = max(5, int(width * 0.45))
-            pad_y = max(5, int(height * 0.50))
+            pad_x = max(8, int(width * 0.65))
+            pad_y = max(8, int(height * 0.70))
             x1, y1 = x - pad_x, y - pad_y
             x2, y2 = x + width + pad_x, y + height + pad_y
-        elif kind in {"plate", "head"}:
+        elif kind in {"plate", "plate_fallback", "head"}:
             vehicle_bbox = vehicles_by_id.get(region.get("track_id"))
             if vehicle_bbox is None:
                 continue
@@ -307,12 +370,12 @@ def apply_privacy_masks(frame, regions, vehicles):
             y2 = int(vy + ry2 * vehicle_height)
             # Margem pequena para cobrir a folga entre inferências sem invadir
             # a carroceria ao redor da placa.
-            if kind == "plate":
-                pad_x = max(2, int((x2 - x1) * 0.15))
-                pad_y = max(2, int((y2 - y1) * 0.22))
+            if kind in {"plate", "plate_fallback"}:
+                pad_x = max(3, int((x2 - x1) * (0.08 if kind == "plate_fallback" else 0.14)))
+                pad_y = max(2, int((y2 - y1) * (0.10 if kind == "plate_fallback" else 0.20)))
             else:
-                pad_x = max(2, int((x2 - x1) * 0.05))
-                pad_y = max(2, int((y2 - y1) * 0.06))
+                pad_x = max(4, int((x2 - x1) * 0.14))
+                pad_y = max(4, int((y2 - y1) * 0.12))
             x1, y1 = x1 - pad_x, y1 - pad_y
             x2, y2 = x2 + pad_x, y2 + pad_y
         else:
@@ -326,7 +389,7 @@ def apply_privacy_masks(frame, regions, vehicles):
         roi_height, roi_width = roi.shape[:2]
         tiny = cv2.resize(
             roi,
-            (max(1, roi_width // 16), max(1, roi_height // 16)),
+            (max(1, roi_width // 24), max(1, roi_height // 24)),
             interpolation=cv2.INTER_AREA,
         )
         pixelated = cv2.resize(

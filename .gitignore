@@ -4,7 +4,6 @@ env/
 __pycache__/
 *.py[cod]
 *.log
-calibration.json
 traffic_data.csv
 reference_frames/
 .vscode/
@@ -17,5 +16,8 @@ Thumbs.db
 *.avi
 *.mkv
 *.m4v
+# Amostra curta e anonimizada, preparada para executar o projeto.
+!samples/
+!samples/trafego_demo.mp4
 # O detector principal é baixado automaticamente pelo Ultralytics.
 /yolo26n.pt

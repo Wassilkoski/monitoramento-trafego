@@ -29,6 +29,8 @@ py -m venv .venv
 
 O painel abre no navegador em `http://127.0.0.1:8765`. Escolha um arquivo, câmera USB/Camo ou stream e clique para iniciar. Também é possível abrir `abrir_painel.bat` pelo Explorador de Arquivos.
 
+O projeto inclui `samples/trafego_demo.mp4`, uma amostra curta anonimizada selecionada por padrão, e `calibration.json` com a calibração correspondente. Assim, o monitor pode abrir essa amostra sem pedir calibração. O vídeo original completo não faz parte do repositório.
+
 Para executar diretamente com um vídeo:
 
 ```powershell
@@ -37,7 +39,7 @@ Para executar diretamente com um vídeo:
 
 ## Calibração
 
-Na primeira execução, o calibrador pede para marcar as linhas A e B no primeiro quadro e informar a distância real entre elas. Essa calibração fica em `calibration.json`, ignorado pelo Git por ser específica da câmera/local. Para recalibrar:
+Para usar outra câmera ou outro vídeo, recalibre as linhas A e B e informe a distância real entre elas:
 
 ```powershell
 .\.venv\Scripts\python.exe main.py --source "C:\videos\trafego.mp4" --recalibrate
@@ -49,7 +51,7 @@ As faixas e os portões de velocidade padrão estão configurados em `config.py`
 
 A pixelização de rostos e placas é executada localmente. Ela reduz a exposição na janela, mas a detecção pode falhar e não altera o vídeo original. Não publique gravações que possam identificar pessoas. Consulte [PRIVACIDADE_LGPD.md](PRIVACIDADE_LGPD.md) antes de usar ou compartilhar gravações.
 
-O histórico `traffic_data.csv`, os vídeos, logs, calibração, ambiente virtual e caches de Python são locais e ignorados pelo Git. Modelos de terceiros incluídos e suas licenças são descritos em `models/privacy/THIRD_PARTY_MODELS.md`.
+O histórico `traffic_data.csv`, vídeos pessoais, logs, ambiente virtual e caches de Python são ignorados pelo Git. O repositório inclui a calibração de `13,2 m` da amostra e somente o vídeo anonimizado `samples/trafego_demo.mp4`. Modelos de terceiros incluídos e suas licenças são descritos em `models/privacy/THIRD_PARTY_MODELS.md`.
 
 ## Estrutura
 

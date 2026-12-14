@@ -9,7 +9,7 @@ from pathlib import Path
 PROJECT_DIR = Path(__file__).resolve().parent
 
 # Pode ser um caminho local ou uma URL, por exemplo: "rtsp://IP_DA_CAMERA:554/stream".
-VIDEO_SOURCE = "trafego.mp4"  # Selecione outro arquivo no painel ou use --source.
+VIDEO_SOURCE = str(PROJECT_DIR / "samples" / "trafego_demo.mp4")
 MAX_DISPLAY_FPS = 15
 VIDEO_DECODER_THREADS = 2
 LIVE_STREAM_URL = "rtsp://IP_DA_CAMERA:554/stream"  # Informe o IP no painel.

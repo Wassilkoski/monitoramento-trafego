@@ -37,7 +37,7 @@ MORPH_KERNEL_SIZE = 5
 DETECTOR_BACKEND = "yolo"
 YOLO_MODEL = "yolo26n.pt"
 YOLO_TRACKER = str(PROJECT_DIR / "traffic_bytetrack.yaml")
-YOLO_CONFIDENCE = 0.08
+YOLO_CONFIDENCE = 0.05
 YOLO_IMAGE_SIZE = 640
 YOLO_CPU_THREADS = 1
 # The inference worker is asynchronous and drops stale inputs, so this higher
@@ -106,7 +106,7 @@ ROAD_ROI_POINTS = [
 # aproximadamente 1800x1012 pixels; o detector adapta os polÃ­gonos Ã  resoluÃ§Ã£o.
 LANE_REFERENCE_REGION = (0, 29, 1800, 1012)  # x, y, largura, altura
 LANE_AMBIGUITY_MARGIN_PIXELS = 2.0
-LANE_MIN_INTERIOR_MARGIN_PIXELS = 3.0
+LANE_MIN_INTERIOR_MARGIN_PIXELS = 0.0
 LANE_CLASSIFICATION_POINT_FRACTION = 0.90
 LANE_CLASSIFICATION_MIN_VOTES = 3
 LANE_CLASSIFICATION_WINDOW = 5

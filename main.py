@@ -1126,6 +1126,24 @@ def main():
                 )
             return crossing
 
+        def infer_lane_from_gate_crossings(samples):
+            """Use a lane-specific gate when polygon classification is ambiguous."""
+            crossed_lanes = set()
+            for candidate_lane, gates in lane_gate_lines.items():
+                for line in gates.values():
+                    if any(
+                        crossing_time(
+                            old_sample[1], new_sample[1],
+                            old_sample[0], new_sample[0], line,
+                        ) is not None
+                        for old_sample, new_sample in stable_gate_sample_pairs(
+                            samples, line
+                        )
+                    ):
+                        crossed_lanes.add(candidate_lane)
+                        break
+            return next(iter(crossed_lanes)) if len(crossed_lanes) == 1 else None
+
         inference_worker.start()
         if config.PRIVACY_REDACTION_ENABLED:
             redactor = PrivacyRedactor(
@@ -1347,6 +1365,15 @@ def main():
                     if point is None:
                         x, y, width, height = obj["bbox"]
                         point = (x + width // 2, min(frame.shape[0] - 1, y + height - 2))
+
+                    gate_samples = motion.get(
+                        "gate_samples", motion.get("samples", [])
+                    )
+                    inferred_lane = infer_lane_from_gate_crossings(gate_samples)
+                    if inferred_lane is not None and inferred_lane != lane:
+                        lane_by_id[object_id] = inferred_lane
+                        lane = inferred_lane
+                        lane_just_confirmed = True
 
                     if lane in lane_counts:
                         if just_confirmed_moving or lane_just_confirmed:

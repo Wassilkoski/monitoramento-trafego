@@ -2,9 +2,9 @@
 # Lower thresholds retain small/distant vehicles; the motion gate in main.py
 # filters parked objects before counting or speed measurement.
 tracker_type: bytetrack
-track_high_thresh: 0.18
-track_low_thresh: 0.05
-new_track_thresh: 0.08
+track_high_thresh: 0.16
+track_low_thresh: 0.02
+new_track_thresh: 0.05
 track_buffer: 45
 match_thresh: 0.80
 fuse_score: True

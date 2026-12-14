@@ -1138,16 +1138,29 @@ def main():
             crossed_lanes = set()
             for candidate_lane, gates in lane_gate_lines.items():
                 for line in gates.values():
-                    if any(
-                        crossing_time(
+                    for old_sample, new_sample in stable_gate_sample_pairs(samples, line):
+                        elapsed = new_sample[0] - old_sample[0]
+                        displacement = math.hypot(
+                            new_sample[1][0] - old_sample[1][0],
+                            new_sample[1][1] - old_sample[1][1],
+                        )
+                        if elapsed <= 0:
+                            continue
+                        if displacement < config.GATE_EVIDENCE_MIN_DISPLACEMENT_PIXELS:
+                            continue
+                        if (displacement / elapsed <
+                                config.GATE_EVIDENCE_MIN_SPEED_PIXELS_PER_SECOND):
+                            continue
+                        if crossing_time(
                             old_sample[1], new_sample[1],
                             old_sample[0], new_sample[0], line,
-                        ) is not None
-                        for old_sample, new_sample in stable_gate_sample_pairs(
-                            samples, line
-                        )
-                    ):
-                        crossed_lanes.add(candidate_lane)
+                            endpoint_tolerance_pixels=(
+                                config.GATE_EVIDENCE_ENDPOINT_TOLERANCE_PIXELS
+                            ),
+                        ) is not None:
+                            crossed_lanes.add(candidate_lane)
+                            break
+                    if candidate_lane in crossed_lanes:
                         break
             return next(iter(crossed_lanes)) if len(crossed_lanes) == 1 else None
 
@@ -1232,6 +1245,9 @@ def main():
                     # box-height changes on parked cars then have less influence.
                     center = np.asarray(motion_point, dtype=np.float32)
                     previous = motion_by_id.get(object_id)
+                    prior_motion_state = (
+                        previous.get("state") if previous is not None else None
+                    )
                     # When two vehicle boxes overlap, detector jitter on a parked
                     # car can look like motion. Keep that track's baseline current
                     # until the overlap clears; the other, already-moving car is
@@ -1354,10 +1370,22 @@ def main():
                             "label": obj.get("label", "VEICULO"),
                             "last_motion_evidence": last_motion_evidence,
                         }
+                    # Crossing a calibrated gate is direct evidence of travel.
+                    # Promote sparse tracks here so a missed detector frame or
+                    # short trajectory cannot hide an otherwise valid passage.
+                    if motion["state"] != "MOVING":
+                        gate_evidence_lane = infer_lane_from_gate_crossings(
+                            motion.get("gate_samples", [])
+                        )
+                        if gate_evidence_lane is not None:
+                            motion["state"] = "MOVING"
+                            motion["last_motion_evidence"] = detection_timestamp
+                            lane_by_id[object_id] = gate_evidence_lane
+
                     motion_by_id[object_id] = motion
                     just_confirmed_moving = (
                         motion["state"] == "MOVING" and
-                        (previous is None or previous.get("state") != "MOVING")
+                        prior_motion_state != "MOVING"
                     )
                     if motion["state"] != "MOVING":
                         for lane_gates in last_points.values():

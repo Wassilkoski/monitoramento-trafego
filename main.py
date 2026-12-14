@@ -892,7 +892,9 @@ class DetectionWorker:
             return self._result
 
     def _run(self):
-        set_current_thread_priority(-2)
+        # Keep vehicle inference ahead of privacy scans on CPU-only machines;
+        # privacy runs at low priority and cannot starve gate-crossing updates.
+        set_current_thread_priority(0)
         processed_sequence = 0
         next_run_at = 0.0
         while True:

@@ -90,7 +90,8 @@ def calibrate(frame, output_path):
 
 
 def load_calibration(path):
-    with Path(path).open("r", encoding="utf-8") as file:
+    # Calibration files may be saved by Windows editors that add a UTF-8 BOM.
+    with Path(path).open("r", encoding="utf-8-sig") as file:
         data = json.load(file)
     for key in ("line_a", "line_b"):
         if len(data[key]) != 2 or any(len(point) != 2 for point in data[key]):

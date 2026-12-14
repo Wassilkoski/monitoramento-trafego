@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101713">
+  <title>Monitoramento de tráfego</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #101713;
+      --panel: #18221c;
+      --panel-soft: #1d2a22;
+      --line: #2c3b31;
+      --text: #eef5ef;
+      --muted: #9eada2;
+      --green: #b5e454;
+      --green-strong: #8ec83c;
+      --amber: #f2bd61;
+      --red: #ff7d72;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--text);
+      font: 15px/1.5 "Segoe UI", Arial, sans-serif;
+      background:
+        radial-gradient(ellipse at 84% 8%, rgba(137, 188, 65, .12), transparent 35%),
+        linear-gradient(140deg, #101713 0%, #121b16 55%, #101713 100%);
+    }
+    main { width: min(940px, calc(100% - 36px)); margin: 0 auto; padding: 52px 0 34px; }
+    .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 34px; }
+    .mark {
+      display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px;
+      color: #1c2915; background: var(--green); font-size: 22px; font-weight: 900;
+      box-shadow: 0 8px 28px rgba(181, 228, 84, .15);
+    }
+    .eyebrow { margin: 0 0 2px; color: var(--green); font-size: 11px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+    h1 { margin: 0; font-size: clamp(24px, 4vw, 34px); line-height: 1.12; letter-spacing: -.035em; }
+    .intro { max-width: 660px; margin: 0 0 26px; color: var(--muted); }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(250px, .8fr); gap: 18px; align-items: start; }
+    .card { border: 1px solid var(--line); border-radius: 20px; background: rgba(24, 34, 28, .94); box-shadow: 0 18px 48px rgba(0, 0, 0, .18); }
+    .source-card { padding: 24px; }
+    .card-title { margin: 0 0 5px; font-size: 17px; }
+    .card-subtitle { margin: 0 0 19px; color: var(--muted); font-size: 13px; }
+    .choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 22px; }
+    .choice {
+      min-height: 78px; padding: 14px; border: 1px solid var(--line); border-radius: 14px;
+      color: var(--text); text-align: left; background: #141d17; cursor: pointer;
+      transition: border-color .15s, background .15s, transform .15s;
+    }
+    .choice:hover { transform: translateY(-1px); border-color: #526b45; }
+    .choice.active { border-color: var(--green-strong); background: #23311d; box-shadow: inset 0 0 0 1px rgba(181, 228, 84, .18); }
+    .choice strong { display: block; margin-top: 3px; font-size: 14px; }
+    .choice span { color: var(--muted); font-size: 12px; }
+    .choice.active span { color: #c2d3b3; }
+    .source-panel[hidden] { display: none; }
+    label { display: block; margin: 0 0 7px; color: #dbe6dc; font-size: 13px; font-weight: 650; }
+    input, select {
+      width: 100%; height: 44px; padding: 0 12px; border: 1px solid #36483b; border-radius: 10px;
+      outline: none; color: var(--text); background: #111a14; font: inherit;
+    }
+    input:focus, select:focus { border-color: var(--green-strong); box-shadow: 0 0 0 3px rgba(142, 200, 60, .12); }
+    .hint { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+    .field + .field { margin-top: 15px; }
+    .buttons { display: flex; gap: 10px; margin-top: 23px; }
+    button.action { min-height: 45px; padding: 0 17px; border: 0; border-radius: 11px; font: inherit; font-weight: 750; cursor: pointer; }
+    .start { color: #17210f; background: var(--green); }
+    .start:hover { background: #c5f06b; }
+    .stop { color: var(--text); border: 1px solid #46534a !important; background: transparent; }
+    .stop:hover { background: #26322a; }
+    button:disabled { opacity: .46; cursor: not-allowed; }
+    .side-card { padding: 22px; }
+    .status-row { display: flex; align-items: center; gap: 10px; margin: 3px 0 16px; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: #738077; box-shadow: 0 0 0 4px rgba(115,128,119,.12); }
+    .dot.live { background: var(--green); box-shadow: 0 0 0 4px rgba(181,228,84,.12), 0 0 14px rgba(181,228,84,.4); }
+    .status-text { font-weight: 750; }
+    .detail { padding: 13px 0; border-top: 1px solid var(--line); }
+    .detail-label { color: var(--muted); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
+    .detail-value { margin-top: 4px; overflow-wrap: anywhere; font-size: 13px; }
+    .tip { margin-top: 14px; padding: 13px 14px; border: 1px solid rgba(242,189,97,.22); border-radius: 12px; color: #d8c79f; background: rgba(242,189,97,.07); font-size: 12px; }
+    .message { min-height: 22px; margin: 14px 0 0; color: var(--muted); font-size: 13px; }
+    .message.error { color: var(--red); }
+    footer { margin-top: 20px; color: #78877c; font-size: 12px; text-align: center; }
+    @media (max-width: 720px) {
+      main { padding-top: 30px; }
+      .layout { grid-template-columns: 1fr; }
+      .source-card, .side-card { padding: 19px; }
+    }
+    @media (max-width: 420px) {
+      main { width: min(100% - 22px, 940px); }
+      .choices { grid-template-columns: 1fr; }
+      .buttons { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="brand">
+      <div class="mark">T</div>
+      <div>
+        <p class="eyebrow">Painel local</p>
+        <h1>Monitoramento de tráfego</h1>
+      </div>
+    </header>
+    <p class="intro">Escolha a fonte e inicie o monitor. A contagem, o rastreamento e as faixas usam as configurações atuais do projeto.</p>
+
+    <div class="layout">
+      <section class="card source-card">
+        <h2 class="card-title">Fonte de vídeo</h2>
+        <p class="card-subtitle">Alterne entre vídeo gravado, stream de rede ou câmera conectada por cabo.</p>
+
+        <div class="choices" role="tablist" aria-label="Tipo de fonte">
+          <button class="choice active" id="choose-video" type="button" role="tab" aria-selected="true">
+            <span>01 · ARQUIVO</span><strong>Vídeo gravado</strong>
+          </button>
+          <button class="choice" id="choose-live" type="button" role="tab" aria-selected="false">
+            <span>02 · RTSP / HTTP</span><strong>Câmera ao vivo</strong>
+          </button>
+          <button class="choice" id="choose-usb" type="button" role="tab" aria-selected="false">
+            <span>03 · USB</span><strong>Câmera por cabo</strong>
+          </button>
+        </div>
+
+        <div class="source-panel" id="video-panel">
+          <div class="field">
+            <label for="video-select">Vídeos encontrados</label>
+            <select id="video-select"><option value="">Carregando vídeos…</option></select>
+          </div>
+          <div class="field">
+            <label for="video-path">Caminho do arquivo</label>
+            <input id="video-path" type="text" autocomplete="off" spellcheck="false">
+            <p class="hint">Você também pode colar aqui o caminho de outro MP4, MOV, AVI, MKV ou M4V.</p>
+          </div>
+        </div>
+
+        <div class="source-panel" id="live-panel" hidden>
+          <div class="field">
+            <label for="live-url">Endereço do stream</label>
+            <input id="live-url" type="url" autocomplete="off" spellcheck="false" placeholder="rtsp://IP_DA_CAMERA:554/stream">
+            <p class="hint">Mantenha o app de câmera aberto no iPhone e conectado à mesma rede do computador.</p>
+          </div>
+        </div>
+
+        <div class="source-panel" id="usb-panel" hidden>
+          <div class="field">
+            <label for="usb-index">Índice da câmera</label>
+            <input id="usb-index" type="number" min="0" max="9" step="1" value="0" inputmode="numeric">
+            <p class="hint">Ao selecionar este modo, o Camo Studio abre automaticamente.</p>
+            <p class="hint">No Windows, instale o Camo Studio no computador e o app Camo no iPhone. Conecte com um cabo USB de dados, aceite “Confiar neste computador” e deixe o Camo aberto. Se a câmera não abrir, tente outro índice (0, 1, 2…).</p>
+          </div>
+        </div>
+
+        <div class="buttons">
+          <button class="action start" id="start-button" type="button">Iniciar monitoramento</button>
+          <button class="action stop" id="stop-button" type="button">Parar</button>
+        </div>
+        <p class="message" id="message" aria-live="polite"></p>
+      </section>
+
+      <aside class="card side-card">
+        <h2 class="card-title">Estado do monitor</h2>
+        <p class="card-subtitle">O vídeo processado aparece na janela do OpenCV.</p>
+        <div class="status-row">
+          <span class="dot" id="status-dot"></span>
+          <span class="status-text" id="status-text">Pronto para iniciar</span>
+        </div>
+        <div class="detail">
+          <div class="detail-label">Fonte ativa</div>
+          <div class="detail-value" id="active-source">Nenhuma</div>
+        </div>
+        <div class="tip">A janela atual do monitor é encerrada automaticamente ao iniciar outra fonte.</div>
+      </aside>
+    </div>
+    <footer>O painel fica neste computador em 127.0.0.1. Ele não envia o vídeo para a internet.</footer>
+  </main>
+
+  <script>
+    const videoButton = document.getElementById('choose-video');
+    const liveButton = document.getElementById('choose-live');
+    const usbButton = document.getElementById('choose-usb');
+    const videoPanel = document.getElementById('video-panel');
+    const livePanel = document.getElementById('live-panel');
+    const usbPanel = document.getElementById('usb-panel');
+    const videoSelect = document.getElementById('video-select');
+    const videoPath = document.getElementById('video-path');
+    const liveUrl = document.getElementById('live-url');
+    const usbIndex = document.getElementById('usb-index');
+    const startButton = document.getElementById('start-button');
+    const stopButton = document.getElementById('stop-button');
+    const message = document.getElementById('message');
+    const statusText = document.getElementById('status-text');
+    const statusDot = document.getElementById('status-dot');
+    const activeSource = document.getElementById('active-source');
+    let selectedMode = 'video';
+
+    function selectMode(mode) {
+      selectedMode = mode;
+      const videoSelected = mode === 'video';
+      const liveSelected = mode === 'live';
+      const usbSelected = mode === 'usb';
+      videoButton.classList.toggle('active', videoSelected);
+      liveButton.classList.toggle('active', liveSelected);
+      usbButton.classList.toggle('active', usbSelected);
+      videoButton.setAttribute('aria-selected', String(videoSelected));
+      liveButton.setAttribute('aria-selected', String(liveSelected));
+      usbButton.setAttribute('aria-selected', String(usbSelected));
+      videoPanel.hidden = !videoSelected;
+      livePanel.hidden = !liveSelected;
+      usbPanel.hidden = !usbSelected;
+      message.textContent = '';
+      message.classList.remove('error');
+    }
+
+    async function loadOptions() {
+      const response = await fetch('/api/options');
+      const options = await response.json();
+      videoSelect.replaceChildren();
+      for (const path of options.videos) {
+        const option = document.createElement('option');
+        option.value = path;
+        option.textContent = path.split(/[\\/]/).pop();
+        option.title = path;
+        videoSelect.append(option);
+      }
+      if (!options.videos.length) {
+        const option = document.createElement('option');
+        option.value = '';
+        option.textContent = 'Nenhum vídeo listado; informe o caminho abaixo';
+        videoSelect.append(option);
+      }
+      videoPath.value = options.default_video || '';
+      if (options.videos.includes(options.default_video)) videoSelect.value = options.default_video;
+      liveUrl.value = options.live_url || '';
+      usbIndex.value = Number.isInteger(options.usb_camera_index) ? options.usb_camera_index : 0;
+    }
+
+    videoButton.addEventListener('click', () => selectMode('video'));
+    liveButton.addEventListener('click', () => selectMode('live'));
+    usbButton.addEventListener('click', async () => {
+      selectMode('usb');
+      message.textContent = 'Abrindo Camo Studio...';
+      try {
+        const response = await fetch('/api/camo/open', { method: 'POST' });
+        const result = await response.json();
+        if (!response.ok || !result.ok) throw new Error(result.message || 'Falha ao abrir o Camo.');
+        message.textContent = result.message;
+      } catch (error) {
+        message.textContent = error.message;
+        message.classList.add('error');
+      }
+    });
+    videoSelect.addEventListener('change', () => {
+      if (videoSelect.value) videoPath.value = videoSelect.value;
+    });
+
+    startButton.addEventListener('click', async () => {
+      startButton.disabled = true;
+      message.classList.remove('error');
+      message.textContent = 'Iniciando…';
+      const source = selectedMode === 'video' ? videoPath.value.trim()
+        : selectedMode === 'live' ? liveUrl.value.trim() : usbIndex.value.trim();
+      try {
+        const response = await fetch('/api/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode: selectedMode, source })
+        });
+        const result = await response.json();
+        if (!response.ok || !result.ok) throw new Error(result.message || 'Não foi possível iniciar.');
+        message.textContent = result.message + ' A janela de processamento será aberta.';
+        await refreshStatus();
+      } catch (error) {
+        message.textContent = error.message;
+        message.classList.add('error');
+        await refreshStatus();
+      } finally {
+        startButton.disabled = false;
+      }
+    });
+
+    stopButton.addEventListener('click', async () => {
+      stopButton.disabled = true;
+      try {
+        const response = await fetch('/api/stop', { method: 'POST' });
+        const result = await response.json();
+        message.textContent = result.message;
+        message.classList.remove('error');
+        await refreshStatus();
+      } catch (error) {
+        message.textContent = error.message;
+        message.classList.add('error');
+      } finally {
+        stopButton.disabled = false;
+      }
+    });
+
+    async function refreshStatus() {
+      try {
+        const response = await fetch('/api/status', { cache: 'no-store' });
+        const state = await response.json();
+        statusDot.classList.toggle('live', state.running);
+        statusText.textContent = state.running
+          ? 'Monitoramento ativo'
+          : (state.error ? 'Não foi possível iniciar' : 'Pronto para iniciar');
+        activeSource.textContent = state.running
+          ? state.mode === 'live' ? 'Ao vivo · ' + state.source
+            : state.mode === 'usb' ? 'USB · câmera índice ' + state.source.replace('webcam:', '')
+              : 'Vídeo · ' + state.source
+          : 'Nenhuma';
+        if (state.error) {
+          message.textContent = state.error;
+          message.classList.add('error');
+        }
+      } catch (_) {
+        statusText.textContent = 'Painel desconectado';
+        statusDot.classList.remove('live');
+      }
+    }
+
+    loadOptions().catch(error => {
+      message.textContent = 'Falha ao carregar as opções: ' + error.message;
+      message.classList.add('error');
+    });
+    refreshStatus();
+    setInterval(refreshStatus, 2500);
+  </script>
+</body>
+</html>

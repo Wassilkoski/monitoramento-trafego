@@ -1,0 +1,21 @@
+﻿.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.log
+calibration.json
+traffic_data.csv
+reference_frames/
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+# Vídeos de origem e gravações podem conter dados pessoais ou ser grandes.
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.m4v
+# O detector principal é baixado automaticamente pelo Ultralytics.
+/yolo26n.pt

@@ -1,0 +1,10 @@
+# ByteTrack tuned for traffic viewed from a fixed roadside camera.
+# Lower thresholds retain small/distant vehicles; the motion gate in main.py
+# filters parked objects before counting or speed measurement.
+tracker_type: bytetrack
+track_high_thresh: 0.20
+track_low_thresh: 0.08
+new_track_thresh: 0.16
+track_buffer: 45
+match_thresh: 0.80
+fuse_score: True

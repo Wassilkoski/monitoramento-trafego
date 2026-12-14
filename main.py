@@ -1407,7 +1407,11 @@ def main():
                         "gate_samples", motion.get("samples", [])
                     )
                     inferred_lane = infer_lane_from_gate_crossings(gate_samples)
-                    if inferred_lane is not None and inferred_lane != lane:
+                    # Once the road polygons have classified a track, keep it
+                    # in that lane. A nearby gate from the other lane must not
+                    # flip the same vehicle and split its A/B speed pairing.
+                    # Gate evidence is a fallback only while the lane is unknown.
+                    if lane is None and inferred_lane in lane_counts:
                         lane_by_id[object_id] = inferred_lane
                         lane = inferred_lane
                         lane_just_confirmed = True
